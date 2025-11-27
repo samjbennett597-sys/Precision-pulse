@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Precision Pulse: The Attempt Machine</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <!-- Tone.js CDN for Music and SFX -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <!-- PWA Manifest Link (Required for Trusted Web Activities/Bubblewrap) -->
+    <link rel="manifest" href="manifest.json">
+    <style>
+        /* Custom styles for high-contrast, frustrating feel */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d0d10;
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 1rem;
+        }
+        .game-container {
+            max-width: 420px;
+            width: 100%;
+            border: 4px solid #333;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(255, 0, 100, 0.2);
+        }
+        canvas {
+            background-color: #1a1a20;
+            display: block;
+            touch-action: manipulation; 
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .truncate {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container flex flex-col">
+        
+        <!-- Top Bar: Scores & Currency -->
+        <div class="p-3 bg-gray-900 flex justify-between items-center border-b border-gray-700 text-xs">
+            <!-- Score -->
+            <div class="flex flex-col items-center">
+                <span id="score-display" class="text-2xl font-black text-red-400">0</span>
+                <span id="high-score-display" class="font-bold text-gray-400">BEST: 0</span>
+            </div>
+            
+            <!-- Currencies -->
+            <div class="flex space-x-4">
+                <!-- Gems -->
+                <div class="flex items-center space-x-1 font-extrabold text-blue-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26l6.91 1l-5 4.87l1.18 6.88L12 17.27l-6.18 3.25l1.18-6.88l-5-4.87l6.91-1L12 2z"/></svg>
+                    <span id="gems-display" class="text-xl">0</span>
+                </div>
+                <!-- Coins -->
+                <div class="flex items-center space-x-1 font-extrabold text-yellow-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10s10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8s8 3.59 8 8s-3.59 8-8 8zm-.5-5.5h-2V16h2v-1.5h1.5v-2h-1.5V10h2V8h-2V6h-1.5v2h-2v1.5H10v2h1.5V14z"/></svg>
+                    <span id="coins-display" class="text-xl">0</span>
+                </div>
+            </div>
+            
+            <!-- Lives -->
+            <div class="flex flex-col items-center">
+                <span id="lives-display" class="text-xl font-black text-amber-400">5/5</span>
+                <span class="font-bold text-gray-400">LIVES</span>
+            </div>
+        </div>
+
+        <!-- Canvas Game Area -->
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Control/Store Area -->
+        <div class="p-4 bg-gray-900 border-t border-gray-700">
+            <!-- Regeneration Status -->
+            <div id="regen-status" class="text-center text-sm font-semibold mb-3 text-yellow-400">
+                Lives Full! Go Play.
+            </div>
+            
+            <!-- Store Buttons Row 1: Lives & Ad -->
+            <div class="flex space-x-2 mb-3">
+                <button id="buy-life-button" 
+                    class="flex-1 py-3 font-extrabold text-white bg-purple-600 hover:bg-purple-700 rounded-lg transition duration-200 disabled:opacity-50"
+                    onclick="event.stopPropagation(); purchaseLifeIAP()">
+                    1 Life (£0.79)
+                </button>
+                <button id="ad-button" 
+                    class="flex-1 py-3 font-extrabold text-white bg-green-600 hover:bg-green-700 rounded-lg transition duration-200 disabled:opacity-50"
+                    onclick="event.stopPropagation(); watchAdForLife()">
+                    Ad for 1 Life
+                </button>
+            </div>
+
+            <!-- Store Buttons Row 2: Cosmetic Crate & Pro Mode -->
+            <div class="flex space-x-2 mb-3">
+                <button id="gacha-button" 
+                    class="flex-1 py-3 font-extrabold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition duration-200"
+                    onclick="event.stopPropagation(); openCrate()">
+                    Cosmetic Crate (100 Coins)
+                </button>
+                <button id="pro-mode-button" 
+                    class="flex-1 py-3 font-extrabold text-white bg-pink-700 hover:bg-pink-800 rounded-lg transition duration-200"
+                    onclick="event.stopPropagation(); purchaseProMode()">
+                    Pro Mode (£4.99)
+                </button>
+            </div>
+            
+            <!-- Cosmetic Change Area -->
+             <div class="mt-4 pt-3 border-t border-gray-700">
+                <p class="text-xs font-bold mb-2 text-gray-400">Equipped Skin: <span id="equipped-skin-name" class="text-white">Default</span></p>
+                <div id="skin-selection" class="flex flex-wrap gap-2">
+                    <!-- Skin buttons will render here -->
+                </div>
+            </div>
+
+            <!-- Utility Buttons -->
+            <div class="flex space-x-2 mt-4">
+                <button id="buy-coins-button" 
+                    class="flex-1 py-2 font-bold text-gray-300 bg-gray-600 hover:bg-gray-500 rounded-lg transition duration-200"
+                    onclick="event.stopPropagation(); purchaseCoins()">
+                    Buy 500 Coins (£0.99)
+                </button>
+                <button id="leaderboard-button" 
+                    class="flex-1 py-2 font-bold text-gray-300 bg-gray-700 hover:bg-gray-600 rounded-lg transition duration-200"
+                    onclick="event.stopPropagation(); showLeaderboard()">
+                    Leaderboard
+                </button>
+            </div>
+
+            <!-- User ID Display (Crucial for multiplayer) -->
+            <p id="user-id-display" class="text-xs mt-3 text-center text-gray-500 truncate">User ID: Connecting...</p>
+        </div>
+
+    </div>
+
+    <!-- Leaderboard Modal -->
+    <div id="leaderboard-modal-backdrop" class="hidden fixed inset-0 bg-black bg-opacity-75 z-50 flex items-center justify-center" style="display: none;">
+        <div id="leaderboard-modal" class="bg-gray-800 p-6 rounded-xl shadow-2xl w-11/12 max-w-lg transform transition-transform duration-300">
+            <h3 class="text-2xl font-black mb-4 text-pink-400">Precision Master Leaderboard</h3>
+            <div id="leaderboard-content" class="h-64 overflow-y-auto pr-2">
+                <p class="text-center text-gray-400">Loading scores...</p>
+            </div>
+            <button class="mt-4 w-full bg-gray-700 text-white py-2 rounded-lg font-bold hover:bg-gray-600 transition duration-150" onclick="event.stopPropagation(); hideLeaderboardModal()">
+                Close
+            </button>
+        </div>
+    </div>
+    
+    <!-- Temporary Message Modal (For general status/errors/purchases) -->
+    <div id="message-modal-backdrop" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center" style="display: none;">
+        <div id="message-modal" class="bg-gray-800 p-6 rounded-xl shadow-2xl w-11/12 max-w-xs transform transition-transform duration-300">
+            <h3 id="message-modal-title" class="text-xl font-black mb-3 text-white text-center"></h3>
+            <div id="message-modal-content" class="mb-4 text-center text-lg"></div>
+            <button id="message-modal-close-btn" class="w-full bg-gray-700 text-white py-2 rounded-lg font-bold hover:bg-gray-600 transition duration-150" onclick="event.stopPropagation(); hideMessageModal()">
+                Okay
+            </button>
+        </div>
+    </div>
+    
+    <!-- Out of Lives Modal -->
+    <div id="out-of-lives-modal-backdrop" class="hidden fixed inset-0 bg-black bg-opacity-90 z-50 flex items-center justify-center" style="display: none;">
+        <div id="out-of-lives-modal" class="bg-red-900 border-4 border-red-500 p-6 rounded-xl shadow-2xl w-11/12 max-w-md transform transition-transform duration-300">
+            <h3 class="text-3xl font-black mb-4 text-white text-center">🛑 LIVES DEPLETED 🛑</h3>
+            <div class="mb-6 text-center text-lg text-red-100">
+                You scored <span id="final-score-modal" class="font-extrabold text-yellow-400">0</span> this round. Your lives are gone!
+            </div>
+            
+            <button id="modal-buy-life-btn" 
+                class="w-full py-3 mb-3 font-extrabold text-white bg-purple-600 hover:bg-purple-700 rounded-lg transition duration-200"
+                onclick="event.stopPropagation(); purchaseLifeIAPFromModal()">
+                Get 1 Life (£0.79)
+            </button>
+            
+            <button id="modal-ad-life-btn" 
+                class="w-full py-3 mb-4 font-extrabold text-white bg-green-600 hover:bg-green-700 rounded-lg transition duration-200"
+                onclick="event.stopPropagation(); watchAdForLifeFromModal()">
+                Watch Ad for 1 Life
+            </button>
+            
+            <button class="w-full bg-red-700 text-white py-2 rounded-lg font-bold hover:bg-red-600 transition duration-150" onclick="event.stopPropagation(); hideOutOfLivesModal()">
+                Close
+            </button>
+        </div>
+    </div>
+
+
+    <!-- Firebase Module and Game Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, query, limit, addDoc, runTransaction, Timestamp, serverTimestamp, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Expose Firebase functions globally for use in the main script block
+        window.firebase = {
+            initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged,
+            getFirestore, doc, setDoc, onSnapshot, collection, query, limit, addDoc, runTransaction, Timestamp, serverTimestamp, getDocs
+        };
+
+        window.db = null;
+        window.auth = null;
+        window.userId = null;
+        window.isAuthReady = false; 
+        
+        // Safely access global environment variables (Crucial for Canvas environment)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // --- Firebase Data Handlers ---
+
+        const USER_COLLECTION = 'user_data';
+        const SCORE_COLLECTION = 'precision_pulse_scores';
+        const REGEN_TIME_SECONDS = 3600; 
+        
+        function getUserDocPath(uid) {
+            return `artifacts/${appId}/users/${uid}/${USER_COLLECTION}/profile`;
+        }
+
+        function getLeaderboardCollectionPath() {
+            return `artifacts/${appId}/public/data/${SCORE_COLLECTION}`;
+        }
+        
+        function calculateRegenLives(data) {
+            let lives = data.lives || 0;
+            const maxLives = window.game.startingLives;
+
+            if (lives < maxLives) {
+                // Ensure we have a valid timestamp to start the calculation
+                let lastRegenTimeMs;
+                if (data.lastLifeRegenTimestamp instanceof firebase.Timestamp) {
+                    lastRegenTimeMs = data.lastLifeRegenTimestamp.toMillis();
+                } else {
+                    // Use a reasonable fallback if not a Timestamp (e.g., if set by serverTimestamp which might be pending)
+                    lastRegenTimeMs = Date.now();
+                }
+
+                const timeElapsedSeconds = (Date.now() - lastRegenTimeMs) / 1000;
+                const livesGained = Math.floor(timeElapsedSeconds / REGEN_TIME_SECONDS);
+                
+                if (livesGained > 0) {
+                    lives = Math.min(maxLives, lives + livesGained);
+                    const timeForwardMs = livesGained * REGEN_TIME_SECONDS * 1000;
+                    // Update the timestamp to the point in time after the regeneration
+                    data.lastLifeRegenTimestamp = firebase.Timestamp.fromMillis(lastRegenTimeMs + timeForwardMs);
+                }
+            }
+            
+            // Calculate time to next regen based on the current timestamp
+            const currentLastRegenTimeMs = data.lastLifeRegenTimestamp instanceof firebase.Timestamp ? data.lastLifeRegenTimestamp.toMillis() : Date.now();
+            const timeSinceLastRegen = (Date.now() - currentLastRegenTimeMs) / 1000;
+            data.timeToNextRegen = REGEN_TIME_SECONDS - (timeSinceLastRegen % REGEN_TIME_SECONDS);
+            
+            data.lives = lives;
+            return data;
+        }
+
+        /**
+         * Initializes user-specific game data via onSnapshot.
+         */
+        function initializeUserData() {
+            if (!window.db || !window.userId) return;
+
+            const userRef = firebase.doc(window.db, getUserDocPath(window.userId));
+            
+            firebase.onSnapshot(userRef, (docSnap) => {
+                const defaultCosmetic = window.game.COSMETIC_SKINS[0].name;
+                let data = docSnap.exists() ? docSnap.data() : {};
+                
+                const initialData = { 
+                    highScore: 0, 
+                    isProMode: false,
+                    lives: window.game.startingLives, 
+                    lastLifeRegenTimestamp: firebase.serverTimestamp(),
+                    gems: 0,
+                    coins: 0,
+                    unlockedCosmetics: JSON.stringify([defaultCosmetic]), 
+                    activeCosmetic: defaultCosmetic,
+                    createdAt: firebase.serverTimestamp() 
+                };
+
+                // Merge with existing data, keeping Firestore's data precedence
+                const mergedData = { ...initialData, ...data };
+                
+                // If it's a new document, write the defaults
+                if (!docSnap.exists()) {
+                    firebase.setDoc(userRef, mergedData, { merge: true }).catch(e => console.error("Error setting initial user data:", e));
+                }
+
+                // Apply life regeneration logic (must be done on a clone of data if we modify timestamps)
+                const updatedData = calculateRegenLives({ ...mergedData });
+                
+                // Save changes if lives were regenerated or timestamp needed correction
+                if (data.lives !== updatedData.lives || 
+                    (updatedData.lastLifeRegenTimestamp && updatedData.lastLifeRegenTimestamp !== mergedData.lastLifeRegenTimestamp)) 
+                {
+                    window.updateUserData({
+                        lives: updatedData.lives,
+                        lastLifeRegenTimestamp: updatedData.lastLifeRegenTimestamp 
+                    });
+                }
+
+                // Update local game state from Firestore
+                window.game.highScore = updatedData.highScore || 0;
+                window.game.isProMode = updatedData.isProMode || false;
+                window.game.lives = updatedData.lives;
+                window.game.timeToNextRegen = updatedData.timeToNextRegen;
+                window.game.gems = updatedData.gems || 0;
+                window.game.coins = updatedData.coins || 0;
+                
+                let activeCosmeticName = updatedData.activeCosmetic || defaultCosmetic;
+
+                try {
+                    const parsedCosmetics = JSON.parse(updatedData.unlockedCosmetics || '[]');
+                    window.game.unlockedCosmetics = Array.isArray(parsedCosmetics) ? parsedCosmetics : [defaultCosmetic];
+                } catch(e) {
+                    console.error("Failed to parse cosmetics:", e);
+                    window.game.unlockedCosmetics = [defaultCosmetic]; 
+                }
+                
+                // Ensure the active cosmetic is in the unlocked list, if not, revert to default
+                if (!window.game.unlockedCosmetics.includes(activeCosmeticName)) {
+                    activeCosmeticName = defaultCosmetic;
+                    window.updateUserData({ activeCosmetic: defaultCosmetic });
+                }
+
+                window.game.activeCosmetic = activeCosmeticName;
+                
+                window.isAuthReady = true; 
+                window.startRegenTimer(); 
+                window.renderSkinSelection();
+                window.updateUIStatus(); 
+                
+            }, (error) => {
+                console.error("Error setting up user data listener:", error);
+            });
+        }
+
+        /** Initializes Firebase and authenticates the user. */
+        async function initializeFirebase() {
+            try {
+                if (!firebaseConfig) {
+                    document.getElementById('user-id-display').textContent = 'User ID: Error (No Config)';
+                    return;
+                }
+                
+                const app = firebase.initializeApp(firebaseConfig);
+                window.db = firebase.getFirestore(app);
+                window.auth = firebase.getAuth(app);
+
+                // Listener for subsequent auth state changes 
+                firebase.onAuthStateChanged(window.auth, (user) => {
+                    if (user && !window.userId) { // Only run if not already authenticated/initialized
+                        window.userId = user.uid;
+                        document.getElementById('user-id-display').textContent = `User ID: ${window.userId}`;
+                        initializeUserData();
+                    } else if (!user) {
+                        window.userId = 'anonymous-user'; 
+                        window.isAuthReady = true;
+                        window.updateUIStatus();
+                    }
+                });
+
+                // Initial sign-in attempt
+                if (initialAuthToken) {
+                    await firebase.signInWithCustomToken(window.auth, initialAuthToken);
+                } else {
+                    await firebase.signInAnonymously(window.auth);
+                }
+
+
+            } catch (error) {
+                console.error("Firebase Initialization or Auth Error:", error);
+                document.getElementById('user-id-display').textContent = `User ID: Error (${error.code})`;
+            }
+        }
+        
+        // --- Global Firebase Utility Functions ---
+
+        window.updateUserData = async function(updateObject) {
+            if (!window.isAuthReady || !window.userId || !window.db) {
+                console.warn("Attempted DB write before auth ready.");
+                return;
+            }
+
+            const userRef = firebase.doc(window.db, getUserDocPath(window.userId));
+            
+            try {
+                await firebase.setDoc(userRef, { 
+                    ...updateObject,
+                    updatedAt: firebase.serverTimestamp() 
+                }, { merge: true });
+
+            } catch (e) {
+                console.error("Error updating user data:", e);
+            }
+        }
+        
+        window.saveLivesState = async function(newLives, timestamp = null) {
+            await window.updateUserData({
+                lives: newLives, 
+                // Only use serverTimestamp if we explicitly pass null or undefined
+                lastLifeRegenTimestamp: timestamp || firebase.serverTimestamp()
+            });
+        }
+        
+        window.saveHighScore = async function(score) {
+            if (!window.isAuthReady || score <= 0 || !window.db) return;
+
+            const userRef = firebase.doc(window.db, getUserDocPath(window.userId));
+            const leaderboardCollection = firebase.collection(window.db, getLeaderboardCollectionPath());
+            let saved = false;
+
+            try {
+                await firebase.runTransaction(window.db, async (transaction) => {
+                    const userDoc = await transaction.get(userRef);
+                    const currentHighScore = userDoc.data()?.highScore || 0;
+
+                    if (score > currentHighScore) {
+                        transaction.set(userRef, { 
+                            highScore: score, 
+                            updatedAt: firebase.serverTimestamp() 
+                        }, { merge: true });
+                        window.game.highScore = score;
+                        saved = true;
+                    }
+                });
+
+                if (saved) {
+                    await firebase.addDoc(leaderboardCollection, {
+                        score: score,
+                        userId: window.userId,
+                        timestamp: firebase.serverTimestamp()
+                    });
+                }
+            } catch (error) {
+                console.error("Transaction failed to save high score:", error);
+            }
+        };
+
+        window.fetchLeaderboard = async function() {
+            if (!window.db) return;
+
+            const leaderboardCollection = firebase.collection(window.db, getLeaderboardCollectionPath());
+            // Querying by limit to the top 50, but we sort in-memory to simplify indexing requirements
+            const q = firebase.query(leaderboardCollection, firebase.limit(50)); 
+
+            try {
+                const querySnapshot = await firebase.getDocs(q);
+                
+                const scores = [];
+                querySnapshot.forEach(doc => scores.push(doc.data()));
+                
+                // Sort by score descending (highest score first)
+                scores.sort((a, b) => b.score - a.score); 
+                
+                let html = '<ol class="list-decimal pl-5 space-y-2">';
+                scores.slice(0, 10).forEach((data, index) => {
+                    const isCurrentUser = data.userId === window.userId ? ' text-yellow-400 font-extrabold' : ' text-gray-200';
+                    const userDisplay = data.userId && data.userId.length > 8 ? `${data.userId.substring(0, 8)}...` : data.userId || 'Unknown';
+                    
+                    html += `<li class="flex justify-between items-center${isCurrentUser}">
+                                <span>#${index + 1} &nbsp; User: ${userDisplay}</span>
+                                <span class="text-xl">${data.score}</span>
+                            </li>`;
+                });
+                html += '</ol>';
+                if (querySnapshot.empty) {
+                    html = '<p class="text-center text-gray-400 italic">Be the first to score! No records found.</p>';
+                }
+                document.getElementById('leaderboard-content').innerHTML = html;
+            } catch (error) {
+                console.error("Error fetching leaderboard:", error);
+                document.getElementById('leaderboard-content').innerHTML = '<p class="text-center text-red-500">Failed to load leaderboard.</p>';
+            }
+        };
+        
+        // Start Firebase initialization
+        initializeFirebase();
+    </script>
+    
+    <!-- Main Game Script -->
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const DIMS = 400; 
+        canvas.width = DIMS;
+        canvas.height = DIMS;
+        
+        let lastTime = 0;
+        let animationFrameId;
+        let regenTimerIntervalId;
+
+        const BASE_SPEED = 0.005;
+        const SPEED_INCREMENT_PER_SCORE = 0.05;
+        const MAX_TARGET_WIDTH = 30; 
+        const MIN_TARGET_WIDTH = 6;
+        const TARGET_SHRINK_PER_SCORE = 0.5; 
+        const GEM_SCORE_RATE = 10; 
+        const CRATE_COST = 100;
+        const LIFE_IAP_PRICE = '£0.79';
+
+        // Cosmetic skins (Name, Pulse Color, Score/Target Line Color)
+        const COSMETIC_SKINS = [
+            { name: 'Default', pulse: '#fff', theme: '#ff0055', score: '#ff0055', rarity: 'Common' }, 
+            { name: 'Ruby', pulse: '#ff0055', theme: '#ffcc00', score: '#ffcc00', rarity: 'Rare' }, 
+            { name: 'Emerald', pulse: '#00ff99', theme: '#00ff99', score: '#00ff99', rarity: 'Rare' },
+            { name: 'Amethyst', pulse: '#9900ff', theme: '#9900ff', score: '#9900ff', rarity: 'Epic' },
+            { name: 'Cyan Flux', pulse: '#00ffff', theme: '#00ffff', score: '#00ffff', rarity: 'Epic' },
+            { name: 'Gold Rush', pulse: '#ffcc00', theme: '#ef4444', score: '#ffcc00', rarity: 'Legendary' },
+            { name: 'Violet Shift', pulse: '#aa00ff', theme: '#3b82f6', score: '#3b82f6', rarity: 'Legendary' }
+        ];
+        
+        // Helper to get the full skin object
+        function getSkin(name) {
+            return COSMETIC_SKINS.find(s => s.name === name) || COSMETIC_SKINS[0];
+        }
+
+        // Define the window.game object with safe defaults 
+        window.game = {
+            state: 'start', 
+            score: 0,
+            highScore: 0,
+            startingLives: 5, 
+            lives: 5, 
+            timeToNextRegen: 0, 
+            gems: 0,
+            coins: 0,
+            isProMode: false,
+            unlockedCosmetics: [COSMETIC_SKINS[0].name], 
+            activeCosmetic: COSMETIC_SKINS[0].name,
+            restartTimer: null, 
+            pulsePosition: DIMS / 2, 
+            pulseTime: 0, 
+            targetX: 0, 
+            targetWidth: MAX_TARGET_WIDTH,
+            targetY: DIMS * 0.9,
+            gameOverMessage: '',
+            COSMETIC_SKINS: COSMETIC_SKINS // Expose the list for Firebase handler
+        };
+        
+        // --- Audio & SFX Setup ---
+        let synthBGM, successSynth, failSynth;
+        let isAudioContextStarted = false;
+
+        function initializeAudio() {
+            if (isAudioContextStarted) return;
+            Tone.start();
+            isAudioContextStarted = true;
+            
+            synthBGM = new Tone.MembraneSynth().toDestination();
+            const loop = new Tone.Loop(time => {
+                const notes = ["C3", "G3", "A3", "E3"];
+                const note = notes[Math.floor(Math.random() * notes.length)];
+                synthBGM.triggerAttackRelease(note, "8n", time);
+            }, "4n").start(0);
+
+            Tone.Transport.bpm.value = 100;
+            Tone.Transport.start();
+
+            successSynth = new Tone.PluckSynth().toDestination();
+            
+            failSynth = new Tone.NoiseSynth({
+                noise: { type: "pink" },
+                envelope: { attack: 0.01, decay: 0.15, sustain: 0, release: 0.05 }
+            }).toDestination();
+        }
+
+        function playBGM() {
+            if (Tone.Transport.state !== 'started') Tone.Transport.start();
+            Tone.Master.volume.value = -10;
+        }
+        
+        function pauseBGM() {
+            Tone.Transport.pause();
+        }
+
+        function playSuccess() {
+            successSynth.triggerAttackRelease("C5", "8n");
+        }
+        
+        function playFail() {
+            failSynth.triggerAttackRelease(0.2);
+        }
+
+        // --- Game Loop and Core Logic ---
+
+        function gameLoop(timestamp) {
+            if (window.game.state === 'playing') {
+                const deltaTime = timestamp - lastTime;
+                updatePulse(deltaTime);
+                drawGame();
+            } else if (window.game.state === 'start') {
+                drawStartScreen();
+            } else if (window.game.state === 'gameover_display') {
+                drawGameOverScreen();
+            }
+
+            lastTime = timestamp;
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function updatePulse(deltaTime) {
+            const difficultyFactor = 1 + (window.game.score * SPEED_INCREMENT_PER_SCORE);
+            const speedModifier = window.game.isProMode ? 0.35 : 1; 
+            const actualSpeed = BASE_SPEED * difficultyFactor * speedModifier;
+
+            window.game.pulseTime += deltaTime * actualSpeed;
+            
+            const amplitude = (DIMS / 2) - 30;
+            window.game.pulsePosition = (DIMS / 2) + amplitude * Math.sin(window.game.pulseTime);
+            
+            window.game.pulsePosition = Math.max(10, Math.min(DIMS - 10, window.game.pulsePosition));
+        }
+
+        function handleCanvasInteraction(event) {
+            // Prevent interaction if any modal is visible (secondary safeguard)
+            if (document.getElementById('leaderboard-modal-backdrop').style.display !== 'none' ||
+                document.getElementById('message-modal-backdrop').style.display !== 'none' ||
+                document.getElementById('out-of-lives-modal-backdrop').style.display !== 'none'
+            ) {
+                return;
+            }
+            
+            initializeAudio();
+
+            if (window.game.state === 'start') {
+                if (!window.isAuthReady) {
+                    showMessageModal("Connecting...", "Please wait for the server connection to finish.", 'info');
+                    return;
+                }
+                if (window.game.lives > 0) {
+                    startGame();
+                } else {
+                    showOutOfLivesModal(0); 
+                }
+            } else if (window.game.state === 'gameover_display') {
+                clearTimeout(window.game.restartTimer);
+                if (window.game.lives > 0) {
+                    startGame(); 
+                } else {
+                    showOutOfLivesModal(window.game.score);
+                }
+            } else if (window.game.state === 'playing') {
+                checkPrecision();
+            }
+        }
+
+        function checkPrecision() {
+            if (window.game.state !== 'playing') return; 
+
+            const pulseCenter = window.game.pulsePosition;
+            const targetStart = window.game.targetX;
+            const targetEnd = window.game.targetX + window.game.targetWidth;
+            
+            const prevScore = window.game.score;
+
+            if (pulseCenter >= targetStart && pulseCenter <= targetEnd) {
+                // SUCCESS!
+                playSuccess();
+                window.game.score++;
+                spawnNewTarget();
+                document.getElementById('score-display').textContent = window.game.score;
+                
+                // NEW COIN LOGIC: 1 Coin per point
+                const newCoins = window.game.coins + 1;
+                window.game.coins = newCoins;
+                window.updateUserData({ coins: newCoins });
+
+                // GEM LOGIC: 1 Gem every GEM_SCORE_RATE points
+                if (Math.floor(window.game.score / GEM_SCORE_RATE) > Math.floor(prevScore / GEM_SCORE_RATE)) {
+                    const newGems = window.game.gems + 1;
+                    window.updateUserData({ gems: newGems });
+                    showMessageModal("Gem Earned!", "You gained 1 Gem for reaching a score milestone!", 'success');
+                }
+            } else {
+                // FAILURE! 
+                playFail();
+                
+                const newLives = window.game.lives - 1;
+                window.game.lives = newLives; 
+                updateUIStatus(); 
+                
+                window.saveLivesState(newLives, window.firebase.serverTimestamp()); 
+
+                if (window.game.score > window.game.highScore) {
+                    window.saveHighScore(window.game.score);
+                }
+                
+                gameOver();
+            }
+        }
+
+        function spawnNewTarget() {
+            const reduction = window.game.score * TARGET_SHRINK_PER_SCORE;
+            window.game.targetWidth = Math.max(MIN_TARGET_WIDTH, MAX_TARGET_WIDTH - reduction);
+            
+            const safeMargin = 20;
+            const maxRange = DIMS - safeMargin * 2 - window.game.targetWidth;
+            
+            window.game.targetX = safeMargin + Math.random() * maxRange; 
+        }
+        
+        window.startGame = function() {
+            if (window.game.lives <= 0) {
+                showOutOfLivesModal(0);
+                return;
+            }
+
+            if (window.game.restartTimer) {
+                clearTimeout(window.game.restartTimer);
+                window.game.restartTimer = null;
+            }
+
+            window.game.score = 0; 
+            
+            window.game.state = 'playing';
+            window.game.pulseTime = 0;
+            document.getElementById('score-display').textContent = window.game.score;
+            playBGM();
+            
+            window.game.targetWidth = MAX_TARGET_WIDTH; 
+            spawnNewTarget();
+        }
+
+        function gameOver() {
+            window.game.state = 'gameover_display';
+            pauseBGM();
+            
+            const finalScore = window.game.score;
+            window.game.gameOverMessage = '';
+
+            if (window.game.lives <= 0) {
+                setTimeout(() => {
+                    showOutOfLivesModal(finalScore);
+                }, 500); 
+            } else {
+                if (finalScore > window.game.highScore) {
+                    window.game.gameOverMessage = "NEW HIGH SCORE!";
+                }
+                window.game.restartTimer = setTimeout(() => {
+                    window.game.state = 'start'; 
+                }, 2000); 
+            }
+        }
+        
+        // --- Drawing Functions ---
+        function drawGame() {
+            const skin = getSkin(window.game.activeCosmetic);
+
+            ctx.fillStyle = '#1a1a20';
+            ctx.fillRect(0, 0, DIMS, DIMS);
+            
+            // Pulse Line (Uses the cosmetic theme color now for the line)
+            ctx.fillStyle = skin.theme; 
+            ctx.fillRect(0, window.game.targetY, DIMS, 1);
+            
+            // Target Area (Uses the cosmetic theme color)
+            ctx.fillStyle = skin.theme; 
+            ctx.shadowColor = skin.theme;
+            ctx.shadowBlur = 8;
+            ctx.fillRect(window.game.targetX, window.game.targetY - 5, window.game.targetWidth, 10);
+            ctx.shadowBlur = 0;
+            
+            // Pulse Square (Uses the cosmetic pulse color)
+            const pulseSize = 20;
+            ctx.fillStyle = skin.pulse;
+            ctx.fillRect(window.game.pulsePosition - pulseSize / 2, window.game.targetY - pulseSize / 2, pulseSize, pulseSize);
+            
+            // Score Display (Uses the cosmetic score color)
+            ctx.fillStyle = skin.score;
+            ctx.font = '900 60px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText(window.game.score, DIMS / 2, DIMS / 2 + 20);
+        }
+
+        function drawStartScreen() {
+            const skin = getSkin(window.game.activeCosmetic);
+            
+            ctx.fillStyle = '#1a1a20';
+            ctx.fillRect(0, 0, DIMS, DIMS);
+            
+            // Use skin score color for the title
+            ctx.fillStyle = skin.score;
+            ctx.font = '900 36px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText("PRECISION PULSE", DIMS / 2, DIMS / 2 - 50);
+            
+            ctx.fillStyle = window.game.lives > 0 ? '#00ff99' : '#ff5555';
+            ctx.font = '900 24px Inter';
+            const startText = window.game.lives > 0 ? "Tap Canvas to Start New Attempt" : "NO LIVES! GO TO STORE.";
+            ctx.fillText(startText, DIMS / 2, DIMS / 2 + 10);
+            
+            ctx.fillStyle = '#999';
+            ctx.font = '400 14px Inter';
+            ctx.fillText(`LIVES: ${window.game.lives}/${window.game.startingLives} | COINS: ${window.game.coins}`, DIMS / 2, DIMS / 2 + 50);
+            ctx.fillText("Earn Coins to unlock new Pulse Skins!", DIMS / 2, DIMS / 2 + 70);
+        }
+        
+        function drawGameOverScreen() {
+            drawGame();
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, DIMS, DIMS);
+            ctx.fillStyle = '#ff0055';
+            ctx.font = '900 64px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText("GAME OVER", DIMS / 2, DIMS / 2 - 20);
+            ctx.fillStyle = '#e0e0e0';
+            ctx.font = '700 22px Inter';
+            ctx.fillText(`SCORE: ${window.game.score} / BEST: ${window.game.highScore}`, DIMS / 2, DIMS / 2 + 30);
+            if (window.game.gameOverMessage) {
+                ctx.fillStyle = '#00ff99';
+                ctx.font = '900 28px Inter';
+                ctx.fillText(window.game.gameOverMessage, DIMS / 2, DIMS / 2 + 70);
+            }
+            ctx.fillStyle = '#999';
+            ctx.font = '400 16px Inter';
+            if (window.game.lives > 0) {
+                 ctx.fillText(`Lives Remaining: ${window.game.lives}. Tap canvas to restart round.`, DIMS / 2, DIMS / 2 + 120);
+            } else {
+                 ctx.fillText("Out of lives. Preparing store options...", DIMS / 2, DIMS / 2 + 120);
+            }
+        }
+        // --- End Drawing Functions ---
+        
+        const REGEN_TIME_SECONDS = 3600;
+
+        function formatTimeUntilNextRegen(seconds) {
+            const h = String(Math.floor(seconds / 3600)).padStart(2, '0');
+            const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+            const s = String(Math.floor(seconds % 60)).padStart(2, '0');
+            return `${h}:${m}:${s}`;
+        }
+        
+        window.renderSkinSelection = function() {
+            const container = document.getElementById('skin-selection');
+            container.innerHTML = '';
+            
+            const equippedSkinNameEl = document.getElementById('equipped-skin-name');
+            equippedSkinNameEl.textContent = window.game.activeCosmetic;
+            equippedSkinNameEl.style.color = getSkin(window.game.activeCosmetic).pulse;
+
+            window.game.COSMETIC_SKINS.forEach(skin => {
+                const isUnlocked = window.game.unlockedCosmetics.includes(skin.name);
+                const isEquipped = window.game.activeCosmetic === skin.name;
+                
+                const button = document.createElement('button');
+                
+                button.className = `p-2 text-xs font-bold rounded-lg transition duration-200 shadow-md flex-grow-0 w-1/4
+                                    ${isEquipped ? 'ring-2 ring-offset-2 ring-white ring-offset-gray-900' : ''}`;
+                
+                button.style.backgroundColor = skin.pulse;
+                button.style.color = 'white'; // Keep text white for contrast
+
+                if (isUnlocked) {
+                    button.textContent = skin.name;
+                    button.onclick = () => {
+                        window.game.activeCosmetic = skin.name;
+                        window.updateUserData({ activeCosmetic: skin.name });
+                        window.renderSkinSelection(); // Re-render to update the 'equipped' state
+                    };
+                } else {
+                    button.textContent = 'LOCKED';
+                    button.disabled = true;
+                    button.classList.add('opacity-50', 'bg-gray-700');
+                    button.style.backgroundColor = '#4b5563'; // Gray for locked
+                }
+                
+                container.appendChild(button);
+            });
+        }
+        
+        window.updateUIStatus = function() {
+            document.getElementById('score-display').textContent = window.game.score;
+            document.getElementById('high-score-display').textContent = `BEST: ${window.game.highScore}`;
+            document.getElementById('gems-display').textContent = window.game.gems;
+            document.getElementById('coins-display').textContent = window.game.coins;
+            document.getElementById('lives-display').textContent = `${window.game.lives}/${window.game.startingLives}`;
+            window.renderSkinSelection(); // Ensure skins are always up to date
+
+            const maxLivesReached = window.game.lives >= window.game.startingLives;
+            
+            const buyLifeButton = document.getElementById('buy-life-button');
+            const adButton = document.getElementById('ad-button');
+            const proButton = document.getElementById('pro-mode-button');
+            const gachaButton = document.getElementById('gacha-button');
+            const regenStatus = document.getElementById('regen-status');
+            
+            const authCheck = window.isAuthReady ? '' : 'Please Wait...';
+            const canAffordCrate = window.game.coins >= CRATE_COST;
+
+            // Life IAP button
+            buyLifeButton.disabled = maxLivesReached || !window.isAuthReady;
+            buyLifeButton.textContent = authCheck || (maxLivesReached ? 'Lives Full' : `1 Life (${LIFE_IAP_PRICE})`);
+
+            // Ad button
+            adButton.disabled = maxLivesReached || !window.isAuthReady;
+            adButton.textContent = authCheck || (maxLivesReached ? 'Lives Full' : 'Ad for 1 Life');
+            
+            gachaButton.disabled = (!window.isAuthReady) || !canAffordCrate;
+            if (!window.isAuthReady) {
+                 gachaButton.textContent = authCheck;
+            } else if (window.game.coins >= CRATE_COST) {
+                gachaButton.textContent = `Cosmetic Crate (${CRATE_COST} Coins)`;
+            } else {
+                 gachaButton.textContent = `Cosmetic Crate (Need ${CRATE_COST - window.game.coins} Coins)`;
+            }
+
+            if (window.game.isProMode) {
+                proButton.textContent = 'Pro Mode ACTIVE (EZ)';
+                proButton.disabled = true;
+                proButton.classList.remove('bg-pink-700', 'hover:bg-pink-800');
+                proButton.classList.add('bg-pink-900');
+            } else {
+                proButton.textContent = authCheck || 'Pro Mode (£4.99)';
+                proButton.disabled = !window.isAuthReady;
+                proButton.classList.add('bg-pink-700', 'hover:bg-pink-800');
+                proButton.classList.remove('bg-pink-900');
+            }
+            
+            document.getElementById('buy-coins-button').disabled = !window.isAuthReady;
+            document.getElementById('leaderboard-button').disabled = !window.isAuthReady;
+
+
+            if (maxLivesReached) {
+                regenStatus.textContent = 'Lives Full! Go Play.';
+            } else {
+                regenStatus.textContent = `Next Life in: ${formatTimeUntilNextRegen(window.game.timeToNextRegen)}`;
+            }
+        }
+        
+        window.startRegenTimer = function() {
+            if (regenTimerIntervalId) clearInterval(regenTimerIntervalId);
+
+            regenTimerIntervalId = setInterval(() => {
+                if (window.game.lives < window.game.startingLives) {
+                    window.game.timeToNextRegen = Math.max(0, window.game.timeToNextRegen - 1);
+                    
+                    if (window.game.timeToNextRegen <= 0) {
+                        window.saveLivesState(window.game.lives, null); // Null will use serverTimestamp
+                        clearInterval(regenTimerIntervalId);
+                    }
+                    window.updateUIStatus();
+                } else {
+                    window.updateUIStatus();
+                    clearInterval(regenTimerIntervalId);
+                }
+            }, 1000);
+        }
+
+        // --- Modal Control Functions ---
+        function showModal(modalId) {
+            const backdrop = document.getElementById(`${modalId}-backdrop`);
+            backdrop.classList.remove('hidden');
+            backdrop.style.display = 'flex'; 
+            document.getElementById(modalId).classList.remove('hidden');
+        }
+
+        window.hideLeaderboardModal = function() {
+            document.getElementById('leaderboard-modal').classList.add('hidden');
+            const backdrop = document.getElementById('leaderboard-modal-backdrop');
+            backdrop.classList.add('hidden');
+            backdrop.style.display = 'none';
+        }
+        
+        window.hideMessageModal = function() {
+            document.getElementById('message-modal').classList.add('hidden');
+            const backdrop = document.getElementById('message-modal-backdrop');
+            backdrop.classList.add('hidden');
+            backdrop.style.display = 'none';
+        }
+        
+        window.showOutOfLivesModal = function(score) {
+            document.getElementById('final-score-modal').textContent = score;
+            document.getElementById('modal-buy-life-btn').textContent = `Get 1 Life (${LIFE_IAP_PRICE})`;
+            showModal('out-of-lives-modal');
+        }
+        
+        window.hideOutOfLivesModal = function() {
+            document.getElementById('out-of-lives-modal').classList.add('hidden');
+            const backdrop = document.getElementById('out-of-lives-modal-backdrop');
+            backdrop.classList.add('hidden');
+            backdrop.style.display = 'none';
+            window.game.state = 'start'; 
+            window.updateUIStatus();
+        }
+
+        function showMessageModal(title, message, type) {
+            const modalTitle = document.getElementById('message-modal-title');
+            const modalContent = document.getElementById('message-modal-content');
+            modalTitle.textContent = title;
+            modalContent.innerHTML = `<p class="font-bold">${message}</p>`;
+            let titleColor = 'text-white';
+            if (type === 'error') { titleColor = 'text-red-400'; }
+            else if (type === 'info') { titleColor = 'text-gray-400'; }
+            else if (type === 'success') { titleColor = 'text-green-400'; }
+            modalTitle.className = `text-xl font-black mb-3 text-center ${titleColor}`;
+            showModal('message-modal');
+            if (type !== 'error' && type !== 'info') {
+                setTimeout(hideMessageModal, 3000);
+            }
+        }
+
+        window.showLeaderboard = function() {
+            if (!window.checkAuthAndProceed()) return;
+            document.getElementById('leaderboard-content').innerHTML = '<p class="text-center text-gray-400">Loading scores...</p>';
+            showModal('leaderboard-modal');
+            window.fetchLeaderboard();
+        }
+
+        // --- Monetization Actions ---
+
+        window.checkAuthAndProceed = function() {
+             if (!window.isAuthReady) {
+                showMessageModal("Connecting...", "The game is still connecting to the server. Please wait a moment and try again.", 'info');
+                return false;
+            }
+            return true;
+        }
+
+        window.purchaseCoins = function() {
+            if (!window.checkAuthAndProceed()) return;
+            const amount = 500;
+            const newCoins = window.game.coins + amount;
+            window.updateUserData({ coins: newCoins });
+            showMessageModal("IAP Simulation!", `You purchased ${amount} Coins for £0.99! (Real implementation required for Play Store)`, 'success');
+        }
+        
+        // New core function to grant a life regardless of purchase method
+        function grantLife(type) {
+            if (!window.checkAuthAndProceed()) return false;
+            
+            if (window.game.lives >= window.game.startingLives) {
+                showMessageModal("Error", "Lives are already full!", 'error');
+                return false;
+            }
+
+            const newLives = Math.min(window.game.startingLives, window.game.lives + 1);
+            
+            if (type === 'IAP') {
+                showMessageModal("IAP Simulation!", `You spent ${LIFE_IAP_PRICE} for 1 life. (Real implementation required for Play Store)`, 'success');
+            } else if (type === 'Ad') {
+                showMessageModal("Ad Watched!", "Thanks for your engagement! You gained 1 life. (Real implementation required for Play Store)", 'success');
+            }
+
+            window.saveLivesState(newLives, window.firebase.serverTimestamp());
+            return true;
+        }
+
+        // IAP Purchase handlers (£0.79)
+        window.purchaseLifeIAP = function() { return grantLife('IAP'); }
+        
+        window.purchaseLifeIAPFromModal = function() {
+            if(grantLife('IAP')) {
+                hideOutOfLivesModal();
+                startGame();
+            }
+        }
+        
+        // Ad Purchase handlers (Free)
+        window.watchAdForLife = function() { return grantLife('Ad'); }
+
+        window.watchAdForLifeFromModal = function() {
+            if(grantLife('Ad')) {
+                hideOutOfLivesModal();
+                startGame();
+            }
+        }
+
+        window.purchaseProMode = function() {
+            if (!window.checkAuthAndProceed()) return;
+            if (window.game.isProMode) return;
+            window.updateUserData({ isProMode: true });
+            showMessageModal("Pro Mode Unlocked!", "Permanent slow-motion activated! (Real implementation required for Play Store)", 'success');
+            if (window.game.state === 'playing') {
+                showMessageModal("Pro Mode Active", "Speed reduced!", 'success');
+            }
+        }
+        
+        window.openCrate = function() {
+            if (!window.checkAuthAndProceed()) return;
+            
+            if (window.game.coins < CRATE_COST) {
+                showMessageModal("Error", `You need ${CRATE_COST} Coins to open a crate!`, 'error');
+                return;
+            }
+            
+            const newCoins = window.game.coins - CRATE_COST;
+            
+            // Get available skins that the user does not yet own
+            const availableSkins = window.game.COSMETIC_SKINS.filter(s => !window.game.unlockedCosmetics.includes(s.name));
+            
+            let message = '';
+            let isNewUnlock = false;
+            let updateObj = { coins: newCoins }; // Start with coin deduction
+
+            if (availableSkins.length > 0) {
+                // Determine roll rarity (simple chance: Legendary=10%, Epic=20%, Rare=70%)
+                const roll = Math.random();
+                let rarityTarget;
+                if (roll < 0.1) rarityTarget = 'Legendary';
+                else if (roll < 0.3) rarityTarget = 'Epic';
+                else rarityTarget = 'Rare'; 
+                
+                // Filter available skins by the rolled rarity
+                const rollableSkins = availableSkins.filter(s => s.rarity === rarityTarget);
+
+                let unlockedSkin;
+                if (rollableSkins.length > 0) {
+                    // Unlock the rolled skin
+                    const randomIndex = Math.floor(Math.random() * rollableSkins.length);
+                    unlockedSkin = rollableSkins[randomIndex];
+
+                    const newUnlocked = [...window.game.unlockedCosmetics, unlockedSkin.name];
+                    
+                    updateObj.unlockedCosmetics = JSON.stringify(newUnlocked);
+                    updateObj.activeCosmetic = unlockedSkin.name; // Auto-equip the new skin
+                    
+                    window.game.activeCosmetic = unlockedSkin.name;
+                    isNewUnlock = true;
+                    
+                    message = `NEW UNLOCK! You unlocked the ${unlockedSkin.rarity} Skin: ${unlockedSkin.name}! It's auto-equipped.`;
+                } else {
+                     // If we rolled a rarity where all skins are already owned (e.g. rolled Rare but only Epics/Legends remain)
+                     // Fallback to highest available new skin, or refund if none available.
+                     
+                     // Simple refund path:
+                     const refund = Math.floor(CRATE_COST * 0.5); // 50% refund
+                     updateObj.coins = newCoins + refund; 
+                     window.game.coins = newCoins + refund;
+                     message = `Roll Failed (Duplicate)! You received a ${refund} Coin refund.`;
+                }
+
+            } else {
+                // All skins are unlocked - Give 50% refund in Coins
+                const refund = Math.floor(CRATE_COST / 2);
+                updateObj.coins = newCoins + refund; 
+                window.game.coins = newCoins + refund;
+                
+                // Randomly equip an already owned skin for visual flair
+                const ownedNames = window.game.unlockedCosmetics;
+                const randomOwned = ownedNames[Math.floor(Math.random() * ownedNames.length)];
+                updateObj.activeCosmetic = randomOwned;
+                window.game.activeCosmetic = randomOwned;
+
+                message = `All Skins Owned! Half refund (${refund} Coins) received. Skin equipped: ${randomOwned}.`;
+            }
+            
+            window.updateUserData(updateObj);
+            showMessageModal("Crate Opened", message, isNewUnlock ? 'success' : 'info');
+            window.updateUIStatus();
+        }
+
+
+        // --- Initialization ---
+
+        window.onload = function() {
+            lastTime = performance.now();
+            // Start the animation loop immediately to draw the 'start' screen
+            animationFrameId = requestAnimationFrame(gameLoop);
+            
+            // Event listener attached ONLY to the canvas for game interaction
+            canvas.addEventListener('click', handleCanvasInteraction);
+            
+            // Touch listeners for mobile game interaction
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault(); 
+                handleCanvasInteraction(e);
+            }, { passive: false });
+
+             // Initial UI update before Firebase connects
+             window.updateUIStatus();
+        };
+    </script>
+</body>
+</html>
+
