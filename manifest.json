@@ -1,0 +1,22 @@
+{
+  "name": "Precision Pulse: The Attempt Machine",
+  "short_name": "Precision Pulse",
+  "description": "An arcade game of timing and skill, powered by Firebase.",
+  "start_url": "/index.html",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#0d0d10",
+  "theme_color": "#ff0055",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
